@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="BL_Tournament.Shared/BL_Tournament.Shared.csproj" />
+  <Project Path="BL_Tournament/BL_Tournament.Client/BL_Tournament.Client.csproj" />
+  <Project Path="BL_Tournament/BL_Tournament/BL_Tournament.csproj" />
+</Solution>
