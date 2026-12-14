@@ -17,10 +17,13 @@
 @using BL_Tournament.Shared.DTOs.Auth
 @using BL_Tournament.Shared.DTOs.Role
 @using BL_Tournament.Shared.DTOs.User
+@using BL_Tournament.Shared.DTOs.Tournaments
 
 @inject IAuthService AuthService
 @inject IRoleService RoleService
 @inject IUserService UserService
+@inject ITournamentService TournamentService
 @inject ToastService ToastService
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject AuthenticationStateProvider AuthStateProvider

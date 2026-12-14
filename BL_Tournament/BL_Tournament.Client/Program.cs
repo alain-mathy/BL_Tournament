@@ -18,6 +18,7 @@ builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.
 builder.Services.AddScoped<IAuthService, ClientAuthService>();
 builder.Services.AddScoped<IUserService, ClientUserService>();
 builder.Services.AddScoped<IRoleService, ClientRoleService>();
+builder.Services.AddScoped<ITournamentService, ClientTournamentService>();
 
 builder.Services.AddScoped<ToastService>();
 

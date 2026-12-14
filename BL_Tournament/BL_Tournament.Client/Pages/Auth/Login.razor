@@ -2,7 +2,7 @@
 @rendermode InteractiveAuto
 
 <PageTitle>Login - BL_Tournament</PageTitle>
-
+ 
 <div class="container mt-5">
     <div class="row justify-content-center">
         <div class="col-md-5">
@@ -28,9 +28,25 @@
                         </div>
 
                         <div class="mb-3">
-                            <label for="password" class="form-label">Password</label>
-                            <InputText id="password" type="password" class="form-control" @bind-Value="loginModel.Password" placeholder="••••••••" />
-                            <ValidationMessage For="@(() => loginModel.Password)" class="text-danger small" />
+                            <div class="col-md-6">
+                                <label for="password" class="form-label fw-semibold">Password</label>
+                                <div class="input-group">
+                                    <input id="password"
+                                           type="@(_showPassword ? "text" : "password")"
+                                           class="form-control"
+                                           placeholder="••••••••"
+                                           autocomplete="new-password"
+                                           @bind="loginModel.Password"
+                                           @bind:event="oninput" />
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="TogglePasswordVisibility"
+                                            title="@(_showPassword ? "Hide password" : "Show password")">
+                                        @(_showPassword ? "🙈" : "👁️")
+                                    </button>
+                                </div>
+                                <ValidationMessage For="@(() => loginModel.Password)" class="text-danger small" />
+                                </div>
                         </div>
 
                         <div class="d-grid gap-2 mt-4">
@@ -60,6 +76,7 @@
     private LoginRequestDto loginModel = new();
     private string? errorMessage;
     private bool isSubmitting;
+    private bool _showPassword;
 
     private async Task HandleLoginAsync()
     {
@@ -89,5 +106,10 @@
         {
             isSubmitting = false;
         }
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        _showPassword = !_showPassword;
     }
 }

@@ -42,6 +42,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuthService, ServerAuthService>();
 builder.Services.AddScoped<IUserService, ServerUserService>();
 builder.Services.AddScoped<IRoleService, ServerRoleService>();
+builder.Services.AddScoped<ITournamentService, ServerTournamentService>();
 
 builder.Services.AddScoped<ToastService>();
 

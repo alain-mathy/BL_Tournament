@@ -1,0 +1,172 @@
+﻿@page "/tournaments"
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Tournaments - BL_Tournament</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0">Tournaments</h2>
+
+        <AuthorizeView Roles="@(nameof(UserRole.Admin) + "," + nameof(UserRole.TournamentManager))">
+            <a href="/tournaments/create" class="btn btn-primary d-inline-flex align-items-center gap-1">
+                <svg xmlns="http://w3.org" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" />
+                </svg>
+                <span>Create Tournament</span>
+            </a>
+        </AuthorizeView>
+    </div>
+
+    @* --- Filters Bar --- *@
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <select class="form-select w-auto" @bind="selectedDiscipline" @bind:after="UpdatePagination">
+                <option value="">-- All Disciplines --</option>
+                @foreach (var disc in availableDisciplines)
+                {
+                    <option value="@disc">@disc</option>
+                }
+            </select>
+
+            <input type="search"
+                   class="form-control"
+                   style="width: 320px;"
+                   placeholder="Search by tournament name or manager..."
+                   @bind="searchTerm"
+                   @bind:event="oninput"
+                   @bind:after="UpdatePagination" />
+
+            <button type="button" class="btn btn-outline-secondary text-nowrap" @onclick="ResetFilters">
+                Reset
+            </button>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-nowrap">Lines:</span>
+            <select class="form-select w-auto" @bind="selectedPageSize" @bind:after="UpdatePagination">
+                <option value="@int.MaxValue">All (@FilteredTournaments.Count())</option>
+                <option value="5">5</option>
+                <option value="10">10</option>
+                <option value="20">20</option>
+            </select>
+        </div>
+    </div>
+
+    @* --- Tournaments Grid --- *@
+    @if (tournaments == null)
+    {
+        <p><em>Loading tournaments...</em></p>
+    }
+    else if (!FilteredTournaments.Any())
+    {
+        <div class="alert alert-info">No tournaments found matching your criteria.</div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="table-responsive">
+                <QuickGrid Items="@FilteredTournaments" Pagination="@pagination" Class="table table-striped table-hover align-middle mb-0">
+                    <TemplateColumn Title="Tournament" Sortable="true" SortBy="@(GridSort<TournamentListDto>.ByAscending(t => t.Name))">
+                        <a href="/tournaments/@context.Id" class="fw-bold text-decoration-none">
+                            @context.Name
+                        </a>
+                        <div class="small text-muted">Manager: @context.ManagerName</div>
+                    </TemplateColumn>
+
+                    <TemplateColumn Title="Discipline" Sortable="true" SortBy="@(GridSort<TournamentListDto>.ByAscending(t => t.Discipline))">
+                        <span class="badge bg-info text-dark">@context.Discipline</span>
+                    </TemplateColumn>
+
+                    <TemplateColumn Title="Start Date" Sortable="true" SortBy="@(GridSort<TournamentListDto>.ByAscending(t => t.StartDate))">
+                        @context.StartDate.ToString("dd/MM/yyyy")
+                    </TemplateColumn>
+
+                    <TemplateColumn Title="Participants" Align="Align.Center" Sortable="true" SortBy="@(GridSort<TournamentListDto>.ByAscending(t => t.CurrentParticipantsCount))">
+                        <span class="badge bg-secondary rounded-pill">
+                            @context.CurrentParticipantsCount / @context.MaxParticipants
+                        </span>
+                    </TemplateColumn>
+
+                    <TemplateColumn Title="Matches" Align="Align.Center">
+                        @if (context.TotalMatchesCount == 0)
+                        {
+                            <span class="text-muted small fst-italic">Not generated</span>
+                        }
+                        else
+                        {
+                            <span class="small fw-semibold">@context.PlayedMatchesCount / @context.TotalMatchesCount played</span>
+                        }
+                    </TemplateColumn>
+
+                    <TemplateColumn Title="Status" Align="Align.Center" Sortable="true" SortBy="@(GridSort<TournamentListDto>.ByAscending(t => t.IsFinished))">
+                        @if (context.IsFinished)
+                        {
+                            <span class="badge bg-secondary">Finished</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success">Active</span>
+                        }
+                    </TemplateColumn>
+
+                    <TemplateColumn Title="Actions" Align="Align.End">
+                        <a href="/tournaments/@context.Id"
+                           class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1"
+                           title="Open Tournament">
+                            <svg xmlns="http://w3.org" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8M1.173 8a13 13 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5s3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5s-3.879-1.168-5.168-2.457A13 13 0 0 1 1.172 8z" />
+                                <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0" />
+                            </svg>
+                            <span>Open</span>
+                        </a>
+                    </TemplateColumn>
+                </QuickGrid>
+            </div>
+        </div>
+
+        <div class="mt-3">
+            <Paginator State="@pagination" />
+        </div>
+    }
+</div>
+
+@code {
+    private List<TournamentListDto>? tournaments;
+    private List<string> availableDisciplines = [];
+    private string selectedDiscipline = string.Empty;
+    private string searchTerm = string.Empty;
+    private int selectedPageSize = int.MaxValue;
+    private PaginationState pagination = new() { ItemsPerPage = int.MaxValue };
+
+    private IQueryable<TournamentListDto> FilteredTournaments => (tournaments ?? [])
+        .Where(t => string.IsNullOrWhiteSpace(selectedDiscipline) || t.Discipline.Equals(selectedDiscipline, StringComparison.OrdinalIgnoreCase))
+        .Where(t => string.IsNullOrWhiteSpace(searchTerm)
+                 || t.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                 || t.ManagerName.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))
+        .AsQueryable();
+
+    protected override async Task OnInitializedAsync()
+    {
+        tournaments = await TournamentService.GetTournamentsAsync();
+        availableDisciplines = tournaments
+            .Select(t => t.Discipline)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(d => d)
+            .ToList();
+
+        UpdatePagination();
+    }
+
+    private void UpdatePagination()
+    {
+        int count = FilteredTournaments.Count();
+        pagination.ItemsPerPage = count == 0 ? 1 : Math.Min(selectedPageSize, count);
+    }
+
+    private void ResetFilters()
+    {
+        selectedDiscipline = string.Empty;
+        searchTerm = string.Empty;
+        UpdatePagination();
+    }
+}
