@@ -1,0 +1,272 @@
+﻿@page "/admin/users"
+@attribute [Authorize(Roles = nameof(UserRole.Admin))]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Users Management - BL_Tournament</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0"><i class="bi bi-people-fill text-primary me-2"></i>Users Management</h2>
+        <a href="/auth/register" class="btn btn-primary">
+            <i class="bi bi-person-plus-fill me-1"></i> New User
+        </a>
+    </div>
+
+    @* --- Filters Bar --- *@
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <select class="form-select w-auto" @bind="selectedRoleId" @bind:after="LoadUsersAsync">
+                <option value="0">-- All Roles --</option>
+                @foreach (var role in roles)
+                {
+                    <option value="@role.Id">@role.Name</option>
+                }
+            </select>
+
+            <input type="search"
+                   class="form-control"
+                   style="width: 320px;"
+                   placeholder="Search by name, email or city..."
+                   @bind="searchTerm"
+                   @bind:event="oninput" />
+
+            <div class="form-check ms-2">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="includeDeletedCheck"
+                       checked="@includeDeleted"
+                       @onchange="OnIncludeDeletedChanged" />
+                <label class="form-check-label text-nowrap" for="includeDeletedCheck">
+                    Show deleted users
+                </label>
+            </div>
+
+
+
+            <button class="btn btn-outline-secondary text-nowrap ms-2" @onclick="ResetFiltersAsync">
+                Reset
+            </button>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <span class="text-nowrap">Lines:</span>
+            <select class="form-select w-auto" @bind="pagination.ItemsPerPage">
+                <option value="@int.MaxValue">All (@FilteredUsers.Count())</option>
+                <option value="5">5</option>
+                <option value="10">10</option>
+                <option value="20">20</option>
+            </select>
+        </div>
+    </div>
+
+    @* --- QuickGrid Table --- *@
+    @if (users == null)
+    {
+        <p><em>Loading users...</em></p>
+    }
+    else if (!FilteredUsers.Any())
+    {
+        <div class="alert alert-info">No users match the current filters.</div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="table-responsive">
+                <QuickGrid Items="@FilteredUsers" Pagination="@pagination" Class="table table-striped table-hover align-middle mb-0">
+                    <PropertyColumn Property="@(u => u.Id)" Title="ID" Sortable="true" />
+                    
+                    <TemplateColumn Title="User" Sortable="true" SortBy="@(GridSort<UserListDto>.ByAscending(u => u.FullName))">
+                        <div class="d-flex align-items-center gap-2">
+                            @if (!string.IsNullOrWhiteSpace(context.ImageUrl))
+                            {
+                                <img src="@context.ImageUrl" alt="@context.FullName" class="rounded-circle" style="width: 32px; height: 32px; object-fit: cover;" />
+                            }
+                            else
+                            {
+                                <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold" style="width: 32px; height: 32px; font-size: 0.8rem;">
+                                    @GetInitials(context)
+                                </div>
+                            }
+                            <div>
+                                <a href="/admin/users/@context.Id" class="fw-bold text-decoration-none">
+                                    @context.FullName
+                                </a>
+                                <div class="small text-muted">@context.Email</div>
+                            </div>
+                        </div>
+                    </TemplateColumn>
+
+                    <TemplateColumn Title="Role" Sortable="true" SortBy="@(GridSort<UserListDto>.ByAscending(u => u.RoleName))">
+                        <span class="badge @GetRoleBadgeClass(context.RoleName)">
+                            @context.RoleName
+                        </span>
+                    </TemplateColumn>
+
+                    <PropertyColumn Property="@(u => u.City)" Title="City" Sortable="true" />
+
+                    <TemplateColumn Title="Last Login" Sortable="true" SortBy="@(GridSort<UserListDto>.ByAscending(u => u.LastLogin))">
+                        @(context.LastLogin?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Never")
+                    </TemplateColumn>
+
+                    <TemplateColumn Title="Status" Sortable="true" SortBy="@(GridSort<UserListDto>.ByAscending(u => u.IsDeleted))">
+                        @if (context.IsDeleted)
+                        {
+                            <span class="badge bg-danger">Deleted</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success">Active</span>
+                        }
+                    </TemplateColumn>
+
+                    <TemplateColumn Title="Actions" Align="Align.End">
+                        <div class="d-flex justify-content-end gap-1">
+                            <a href="/admin/users/@context.Id"
+                               class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1"
+                               title="Details & Edit">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                    <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8M1.173 8a13 13 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5s3.879 1.168 5.168 2.457A13 13 0 0 1 14.828 8q-.086.13-.195.288c-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5s-3.879-1.168-5.168-2.457A13 13 0 0 1 1.172 8z" />
+                                    <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0" />
+                                </svg>
+                                <span>Details</span>
+                            </a>
+
+                            @if (context.Id != 1) // Protect main seed Admin
+                            {
+                                @if (!context.IsDeleted)
+                                {
+                                    <button type="button"
+                                            class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1"
+                                            title="Soft Delete"
+                                            @onclick="() => DeleteUserAsync(context)">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z" />
+                                            <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z" />
+                                        </svg>
+                                        <span>Delete</span>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button"
+                                            class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1"
+                                            title="Restore User"
+                                            aria-label="Restore User"
+                                            @onclick="() => RestoreUserAsync(context)">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2z" />
+                                            <path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466" />
+                                        </svg>
+                                        <span>Restore</span>
+                                    </button>
+                                }
+                            }
+                        </div>
+                    </TemplateColumn>
+
+                </QuickGrid>
+            </div>
+        </div>
+
+        <div class="mt-3">
+            <Paginator State="@pagination" />
+        </div>
+    }
+</div>
+
+@code {
+    private List<UserListDto>? users;
+    private List<RoleDto> roles = [];
+    private int selectedRoleId = 0;
+    private string searchTerm = string.Empty;
+    private bool includeDeleted = false;
+    private int selectedPageSize = int.MaxValue;
+    private PaginationState pagination = new() { ItemsPerPage = int.MaxValue };
+
+    private IQueryable<UserListDto> FilteredUsers => (users ?? [])
+        .Where(u => string.IsNullOrWhiteSpace(searchTerm)
+                 || u.FullName.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                 || u.Email.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)
+                 || (u.City != null && u.City.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)))
+        .AsQueryable();
+
+    protected override async Task OnInitializedAsync()
+    {
+        roles = await RoleService.GetAllRolesAsync();
+        await LoadUsersAsync();
+        UpdatePagination();
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        users = await UserService.GetUsersAsync(
+            selectedRoleId > 0 ? selectedRoleId : null,
+            null,
+            includeDeleted);
+        UpdatePagination();
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        selectedRoleId = 0;
+        searchTerm = string.Empty;
+        includeDeleted = false;
+        await LoadUsersAsync();
+        UpdatePagination();
+    }
+
+    private async Task DeleteUserAsync(UserListDto user)
+    {
+        bool success = await UserService.DeleteUserAsync(user.Id);
+        if (success)
+        {
+            ToastService.ShowSuccess($"User {user.FullName} has been deactivated.");
+            await LoadUsersAsync();
+        }
+        else
+        {
+            ToastService.ShowError("Failed to delete user.");
+        }
+    }
+
+    private async Task RestoreUserAsync(UserListDto user)
+    {
+        var result = await UserService.RestoreUserAsync(user.Id);
+        if (result.Success)
+        {
+            ToastService.ShowSuccess($"User {user.FullName} has been restored.");
+            await LoadUsersAsync();
+        }
+        else
+        {
+            ToastService.ShowError(result.ErrorMessage ?? "Failed to restore user.");
+        }
+    }
+
+    private async Task OnIncludeDeletedChanged(ChangeEventArgs e)
+    {
+        includeDeleted = e.Value is bool b ? b : string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        await LoadUsersAsync();
+    }
+
+    private void UpdatePagination()
+    {
+        int count = FilteredUsers.Count();
+        pagination.ItemsPerPage = count == 0
+            ? 1
+            : Math.Min(selectedPageSize, count);
+    }
+
+    private static string GetInitials(UserListDto user)
+    {
+        var f = user.FirstName.Length > 0 ? user.FirstName[0].ToString() : "";
+        var l = user.LastName.Length > 0 ? user.LastName[0].ToString() : "";
+        return (f + l).ToUpperInvariant();
+    }
+    private static string GetRoleBadgeClass(string roleName) => roleName switch
+    {
+        nameof(UserRole.Admin) => "bg-danger",
+        nameof(UserRole.TournamentManager) => "bg-warning text-dark",
+        _ => "bg-info text-dark"
+    };
+}

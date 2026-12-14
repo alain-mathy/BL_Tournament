@@ -1,0 +1,353 @@
+﻿@page "/admin/users/{Id:int}"
+@attribute [Authorize(Roles = nameof(UserRole.Admin) + "," + nameof(UserRole.TournamentManager))]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>User Details - Admin</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <a href="/admin/users" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Back to Users
+        </a>
+
+        @if (user != null && user.Id != 1)
+        {
+            <div>
+                @if (!user.IsDeleted)
+                {
+                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="HandleDeleteAsync">
+                        <i class="bi bi-trash me-1"></i> Soft Delete User
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-success btn-sm" @onclick="HandleRestoreAsync">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Restore User
+                    </button>
+                }
+            </div>
+        }
+    </div>
+
+    @if (isLoading)
+    {
+        <p><em>Loading user details...</em></p>
+    }
+    else if (user == null || updateModel == null)
+    {
+        <div class="alert alert-warning">User <strong>#@Id</strong> not found.</div>
+    }
+    else
+    {
+        <div class="row g-4">
+            @* --- Left Column: Profile Summary & Audit --- *@
+            <div class="col-lg-4">
+                <div class="card shadow-sm mb-4">
+                    <div class="card-body text-center">
+                        @if (!string.IsNullOrWhiteSpace(user.ImageUrl))
+                        {
+                            <img src="@user.ImageUrl" alt="@user.FullName" class="rounded-circle mb-3 border" style="width: 96px; height: 96px; object-fit: cover;" />
+                        }
+                        else
+                        {
+                            <div class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold mb-3" style="width: 96px; height: 96px; font-size: 2rem;">
+                                @GetInitials(user)
+                            </div>
+                        }
+
+                        <h4 class="mb-1">@user.FullName</h4>
+                        <p class="text-muted small mb-2">@user.Email</p>
+
+                        <div class="d-flex justify-content-center gap-2 mb-3">
+                            <span class="badge bg-dark">@user.RoleName</span>
+                            @if (user.IsDeleted)
+                            {
+                                <span class="badge bg-danger">Deleted</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-success">Active</span>
+                            }
+                        </div>
+
+                        <hr />
+
+                        <dl class="row text-start small mb-0">
+                            <dt class="col-5 text-muted">User ID:</dt>
+                            <dd class="col-7">#@user.Id</dd>
+
+                            <dt class="col-5 text-muted">Created At:</dt>
+                            <dd class="col-7">@user.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</dd>
+
+                            <dt class="col-5 text-muted">Updated At:</dt>
+                            <dd class="col-7">@(user.UpdatedAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "-")</dd>
+
+                            <dt class="col-5 text-muted">Last Login:</dt>
+                            <dd class="col-7">@(user.LastLogin?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Never")</dd>
+                        </dl>
+                    </div>
+                </div>
+
+                @* Managed Tournaments *@
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header bg-light fw-bold">
+                        Managed Tournaments (@user.ManagedTournaments.Count)
+                    </div>
+                    <div class="card-body">
+                        @if (!user.ManagedTournaments.Any())
+                        {
+                            <p class="text-muted small mb-0 fst-italic">No tournaments managed.</p>
+                        }
+                        else
+                        {
+                            <ul class="list-group list-group-flush small">
+                                @foreach (var t in user.ManagedTournaments)
+                                {
+                                    <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <strong>@t.Name</strong><br />
+                                            <span class="text-muted">@t.Discipline - @t.StartDate.ToString("dd/MM/yyyy")</span>
+                                        </div>
+                                        <span class="badge @(t.IsFinished ? "bg-secondary" : "bg-success")">
+                                            @(t.IsFinished ? "Finished" : "Active")
+                                        </span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                </div>
+
+                @* Participations *@
+                <div class="card shadow-sm">
+                    <div class="card-header bg-light fw-bold">
+                        Tournament Participations (@user.Participations.Count)
+                    </div>
+                    <div class="card-body">
+                        @if (!user.Participations.Any())
+                        {
+                            <p class="text-muted small mb-0 fst-italic">No participations yet.</p>
+                        }
+                        else
+                        {
+                            <ul class="list-group list-group-flush small">
+                                @foreach (var p in user.Participations)
+                                {
+                                    <li class="list-group-item px-0">
+                                        <strong>@p.TournamentName</strong> (@p.Discipline)<br />
+                                        <span class="text-muted">Registered as: @p.DisplayName</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @* --- Right Column: Edit Form --- *@
+            <div class="col-lg-8">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-dark text-white py-3">
+                        <h5 class="mb-0"><i class="bi bi-pencil-square me-2"></i>Edit User Information</h5>
+                    </div>
+                    <div class="card-body p-4">
+                        <EditForm Model="updateModel" OnValidSubmit="HandleUpdateAsync" FormName="EditUserForm">
+                            <DataAnnotationsValidator />
+
+                            @if (!string.IsNullOrWhiteSpace(errorMessage))
+                            {
+                                <div class="alert alert-danger">@errorMessage</div>
+                            }
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">First Name *</label>
+                                    <InputText class="form-control" @bind-Value="updateModel.FirstName" />
+                                    <ValidationMessage For="@(() => updateModel.FirstName)" class="text-danger small" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold">Last Name *</label>
+                                    <InputText class="form-control" @bind-Value="updateModel.LastName" />
+                                    <ValidationMessage For="@(() => updateModel.LastName)" class="text-danger small" />
+                                </div>
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-7">
+                                    <label class="form-label fw-semibold">Email *</label>
+                                    <InputText class="form-control" @bind-Value="updateModel.Email" />
+                                    <ValidationMessage For="@(() => updateModel.Email)" class="text-danger small" />
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label fw-semibold">Role *</label>
+                                    <InputSelect class="form-select" @bind-Value="updateModel.RoleId" disabled="@(user.Id == 1)">
+                                        @foreach (var role in roles)
+                                        {
+                                            <option value="@role.Id">@role.Name</option>
+                                        }
+                                    </InputSelect>
+                                    <ValidationMessage For="@(() => updateModel.RoleId)" class="text-danger small" />
+                                </div>
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-5">
+                                    <label class="form-label fw-semibold">Date of Birth</label>
+                                    <InputDate class="form-control" @bind-Value="updateModel.DateOfBirth" />
+                                    <ValidationMessage For="@(() => updateModel.DateOfBirth)" class="text-danger small" />
+                                </div>
+                                <div class="col-md-7">
+                                    <label class="form-label fw-semibold">Reset Password (Optional)</label>
+                                    <InputText type="password" class="form-control" @bind-Value="updateModel.NewPassword" placeholder="Leave blank to keep current password" />
+                                    <ValidationMessage For="@(() => updateModel.NewPassword)" class="text-danger small" />
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Avatar Image URL</label>
+                                <InputText class="form-control" @bind-Value="updateModel.ImageUrl" placeholder="https://..." />
+                                <ValidationMessage For="@(() => updateModel.ImageUrl)" class="text-danger small" />
+                            </div>
+
+                            <hr class="my-4" />
+                            <h6 class="text-muted mb-3">Address Details</h6>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-8">
+                                    <label class="form-label fw-semibold">Street</label>
+                                    <InputText class="form-control" @bind-Value="updateModel.Street" />
+                                    <ValidationMessage For="@(() => updateModel.Street)" class="text-danger small" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-semibold">House Number</label>
+                                    <InputText class="form-control" @bind-Value="updateModel.HouseNumber" />
+                                    <ValidationMessage For="@(() => updateModel.HouseNumber)" class="text-danger small" />
+                                </div>
+                            </div>
+
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-4">
+                                    <label class="form-label fw-semibold">Postal Code</label>
+                                    <InputText class="form-control" @bind-Value="updateModel.PostalCode" />
+                                    <ValidationMessage For="@(() => updateModel.PostalCode)" class="text-danger small" />
+                                </div>
+                                <div class="col-md-8">
+                                    <label class="form-label fw-semibold">City</label>
+                                    <InputText class="form-control" @bind-Value="updateModel.City" />
+                                    <ValidationMessage For="@(() => updateModel.City)" class="text-danger small" />
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-end gap-2">
+                                <a href="/admin/users" class="btn btn-outline-secondary">Cancel</a>
+                                <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                                    @if (isSubmitting)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                        <span>Saving...</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Save Changes</span>
+                                    }
+                                </button>
+                            </div>
+                        </EditForm>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+    private UserDetailDto? user;
+    private UpdateUserDto? updateModel;
+    private List<RoleDto> roles = [];
+    private bool isLoading = true;
+    private bool isSubmitting;
+    private string? errorMessage;
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        roles = await RoleService.GetAllRolesAsync();
+        await LoadUserAsync();
+        isLoading = false;
+    }
+    private async Task LoadUserAsync()
+    {
+        user = await UserService.GetUserByIdAsync(Id);
+        if (user != null)
+        {
+            updateModel = new UpdateUserDto
+            {
+                FirstName = user.FirstName,
+                LastName = user.LastName,
+                Email = user.Email,
+                ImageUrl = user.ImageUrl,
+                DateOfBirth = user.DateOfBirth,
+                Street = user.Street,
+                HouseNumber = user.HouseNumber,
+                PostalCode = user.PostalCode,
+                City = user.City,
+                RoleId = user.RoleId,
+                IsDeleted = user.IsDeleted
+            };
+        }
+    }
+    private async Task HandleUpdateAsync()
+    {
+        if (updateModel == null) return;
+        isSubmitting = true;
+        errorMessage = null;
+        try
+        {
+            var result = await UserService.UpdateUserAsync(Id, updateModel);
+            if (!result.Success)
+            {
+                errorMessage = result.ErrorMessage ?? "Failed to update user.";
+                ToastService.ShowError(errorMessage);
+                return;
+            }
+            ToastService.ShowSuccess("User updated successfully!");
+            await LoadUserAsync();
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+    private async Task HandleDeleteAsync()
+    {
+        if (await UserService.DeleteUserAsync(Id))
+        {
+            ToastService.ShowSuccess("User deactivated.");
+            await LoadUserAsync();
+        }
+        else
+        {
+            ToastService.ShowError("Failed to deactivate user.");
+        }
+    }
+    private async Task HandleRestoreAsync()
+    {
+        var result = await UserService.RestoreUserAsync(Id);
+        if (result.Success)
+        {
+            ToastService.ShowSuccess("User restored.");
+            await LoadUserAsync();
+        }
+        else
+        {
+            ToastService.ShowError(result.ErrorMessage ?? "Failed to restore user.");
+        }
+    }
+    private static string GetInitials(UserDetailDto u)
+    {
+        var f = u.FirstName.Length > 0 ? u.FirstName[0].ToString() : "";
+        var l = u.LastName.Length > 0 ? u.LastName[0].ToString() : "";
+        return (f + l).ToUpperInvariant();
+    }
+}

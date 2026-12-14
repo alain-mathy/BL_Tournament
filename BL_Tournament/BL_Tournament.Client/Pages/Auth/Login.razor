@@ -1,0 +1,93 @@
+﻿@page "/auth/login"
+@rendermode InteractiveAuto
+
+<PageTitle>Login - BL_Tournament</PageTitle>
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white text-center py-3">
+                    <h4 class="mb-0">Sign In</h4>
+                </div>
+                <div class="card-body p-4">
+                    <EditForm Model="loginModel" OnValidSubmit="HandleLoginAsync" FormName="LoginForm">
+                        <DataAnnotationsValidator />
+
+                        @if (!string.IsNullOrWhiteSpace(errorMessage))
+                        {
+                            <div class="alert alert-danger" role="alert">
+                                @errorMessage
+                            </div>
+                        }
+
+                        <div class="mb-3">
+                            <label for="email" class="form-label">Email address</label>
+                            <InputText id="email" class="form-control" @bind-Value="loginModel.Email" placeholder="name@example.com" />
+                            <ValidationMessage For="@(() => loginModel.Email)" class="text-danger small" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="password" class="form-label">Password</label>
+                            <InputText id="password" type="password" class="form-control" @bind-Value="loginModel.Password" placeholder="••••••••" />
+                            <ValidationMessage For="@(() => loginModel.Password)" class="text-danger small" />
+                        </div>
+
+                        <div class="d-grid gap-2 mt-4">
+                            <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                                @if (isSubmitting)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                    <span>Signing in...</span>
+                                }
+                                else
+                                {
+                                    <span>Sign In</span>
+                                }
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    private LoginRequestDto loginModel = new();
+    private string? errorMessage;
+    private bool isSubmitting;
+
+    private async Task HandleLoginAsync()
+    {
+        isSubmitting = true;
+        errorMessage = null;
+
+        try
+        {
+            var result = await JS.InvokeAsync<AuthResponseDto>("authHelper.postJson", "/api/auth/login", loginModel);
+            if (result == null || !result.Success)
+            {
+                errorMessage = result?.ErrorMessage ?? "Invalid login attempt.";
+                ToastService.ShowError(errorMessage);
+                return;
+            }
+
+            ToastService.ShowSuccess($"Welcome back, {result.User?.FirstName}!");
+            var targetUrl = !string.IsNullOrWhiteSpace(ReturnUrl) ? ReturnUrl : "/";
+            Nav.NavigateTo(targetUrl, forceLoad: true);
+        }
+        catch (Exception)
+        {
+            errorMessage = "An unexpected error occurred while signing in.";
+            ToastService.ShowError(errorMessage);
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}
