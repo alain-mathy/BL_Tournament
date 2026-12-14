@@ -1,8 +1,10 @@
 ﻿using BL_Tournament.Shared.DTOs.User;
+using BL_Tournament.Shared.Enums;
 using BL_Tournament.Shared.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace BL_Tournament.Controllers
 {
@@ -22,8 +24,15 @@ namespace BL_Tournament.Controllers
 
 
         [HttpGet("{id:int}")]
+        [Authorize]
         public async Task<ActionResult<UserDetailDto>> GetUserById(int id)
         {
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!User.IsInRole(nameof(UserRole.Admin)) && currentUserId != id.ToString())
+            {
+                return Forbid();
+            }
+
             var user = await userService.GetUserByIdAsync(id);
             if (user == null) return NotFound($"User #{id} not found.");
             return Ok(user);

@@ -234,16 +234,8 @@
                             <DataAnnotationsValidator />
                             <div class="row g-2 align-items-end">
                                 <div class="col-md-4">
-                                    <label class="form-label small fw-semibold">Display Name *</label>
-                                    <InputText class="form-control" @bind-Value="newParticipant.DisplayName" placeholder="Team or Player name" />
-                                </div>
-                                <div class="col-md-2">
-                                    <label class="form-label small fw-semibold">Tag (Opt.)</label>
-                                    <InputText class="form-control" @bind-Value="newParticipant.ShortTag" placeholder="BEL" maxlength="10" />
-                                </div>
-                                <div class="col-md-4">
                                     <label class="form-label small fw-semibold">Link Registered User (Opt.)</label>
-                                    <InputSelect class="form-select" @bind-Value="newParticipant.UserId">
+                                    <InputSelect class="form-select" @bind-Value="newParticipant.UserId" @bind-Value:after="OnSelectedUserChanged">
                                         <option value="">-- Guest / No user link --</option>
                                         @foreach (var u in availableUsers)
                                         {
@@ -251,12 +243,24 @@
                                         }
                                     </InputSelect>
                                 </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold">Display Name *</label>
+                                    <InputText class="@($"form-control {(newParticipant.UserId.HasValue ? "bg-secondary-subtle text-body-secondary text-muted" : "")}")"
+                                               @bind-Value="newParticipant.DisplayName"
+                                               placeholder="Team or Player name"
+                                               readonly="@newParticipant.UserId.HasValue" />
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label small fw-semibold">Tag (Opt.)</label>
+                                    <InputText class="form-control" @bind-Value="newParticipant.ShortTag" placeholder="BEL" maxlength="10" />
+                                </div>
                                 <div class="col-md-2">
                                     <button type="submit" class="btn btn-primary w-100" disabled="@isActionBusy">
                                         Add
                                     </button>
                                 </div>
                             </div>
+
                         </EditForm>
                     </div>
                 </div>
@@ -433,6 +437,22 @@
         finally
         {
             isActionBusy = false;
+        }
+    }
+
+    private void OnSelectedUserChanged()
+    {
+        if (newParticipant.UserId.HasValue)
+        {
+            var selectedUser = availableUsers.FirstOrDefault(u => u.Id == newParticipant.UserId.Value);
+            if (selectedUser != null)
+            {
+                newParticipant.DisplayName = selectedUser.FullName;
+            }
+        }
+        else
+        {
+            newParticipant.DisplayName = string.Empty;
         }
     }
 

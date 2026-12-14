@@ -1,0 +1,160 @@
+﻿@page "/my-tournaments"
+@attribute [Authorize]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>My Tournaments - BL_Tournament</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0">My Tournaments</h2>
+
+        <AuthorizeView Roles="@(nameof(UserRole.Admin) + "," + nameof(UserRole.TournamentManager))">
+            <a href="/tournaments/create" class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1">
+                <svg xmlns="http://w3.org" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4" />
+                </svg>
+                <span>Create Tournament</span>
+            </a>
+        </AuthorizeView>
+    </div>
+
+    @if (isLoading)
+    {
+        <p><em>Loading your tournaments...</em></p>
+    }
+    else if (userDetail == null)
+    {
+        <div class="alert alert-warning">Unable to load your tournament history.</div>
+    }
+    else
+    {
+        @* --- Section 1: Managed Tournaments (for TournamentManagers & Admins) --- *@
+        <AuthorizeView Roles="@(nameof(UserRole.Admin) + "," + nameof(UserRole.TournamentManager))">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Tournaments I Manage (@userDetail.ManagedTournaments.Count)</h5>
+                </div>
+                <div class="card-body">
+                    @if (!userDetail.ManagedTournaments.Any())
+                    {
+                        <p class="text-muted mb-0 fst-italic">You are not managing any tournaments yet.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Tournament</th>
+                                        <th>Discipline</th>
+                                        <th>Start Date</th>
+                                        <th class="text-center">Status</th>
+                                        <th class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var t in userDetail.ManagedTournaments)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <a href="/tournaments/@t.TournamentId" class="fw-bold text-decoration-none">
+                                                    @t.Name
+                                                </a>
+                                            </td>
+                                            <td><span class="badge bg-info text-dark">@t.Discipline</span></td>
+                                            <td>@t.StartDate.ToString("dd/MM/yyyy")</td>
+                                            <td class="text-center">
+                                                <span class="badge @(t.IsFinished ? "bg-secondary" : "bg-success")">
+                                                    @(t.IsFinished ? "Finished" : "Active")
+                                                </span>
+                                            </td>
+                                            <td class="text-end">
+                                                <a href="/tournaments/@t.TournamentId" class="btn btn-outline-primary btn-sm">
+                                                    Manage
+                                                </a>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </AuthorizeView>
+
+        @* --- Section 2: Tournament Participations --- *@
+        <div class="card shadow-sm">
+            <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">My Participations (@userDetail.Participations.Count)</h5>
+                <a href="/tournaments" class="btn btn-outline-secondary btn-sm">Browse All Tournaments</a>
+            </div>
+            <div class="card-body">
+                @if (!userDetail.Participations.Any())
+                {
+                    <p class="text-muted mb-0 fst-italic">You are not registered as a participant in any tournament yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Tournament</th>
+                                    <th>Discipline</th>
+                                    <th>Registered As</th>
+                                    <th>Registration Date</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var p in userDetail.Participations)
+                                {
+                                    <tr>
+                                        <td>
+                                            <a href="/tournaments/@p.TournamentId" class="fw-bold text-decoration-none">
+                                                @p.TournamentName
+                                            </a>
+                                        </td>
+                                        <td><span class="badge bg-info text-dark">@p.Discipline</span></td>
+                                        <td><strong>@p.DisplayName</strong></td>
+                                        <td>@p.RegisteredAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                        <td class="text-end">
+                                            <a href="/tournaments/@p.TournamentId" class="btn btn-outline-primary btn-sm">
+                                                View Standings
+                                            </a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private UserDetailDto? userDetail;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var userIdClaim = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            if (int.TryParse(userIdClaim, out int userId))
+            {
+                userDetail = await UserService.GetUserByIdAsync(userId);
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

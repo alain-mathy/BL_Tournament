@@ -163,8 +163,17 @@ namespace BL_Tournament.Services
 
             if (tournament == null) return (false, "Tournament not found.");
             if (tournament.IsFinished) return (false, "Cannot add participants to a finished tournament.");
-            if (tournament.Matches.Any()) return (false, "Cannot add participants after the match schedule has been generated.");
-            if (tournament.Participants.Count >= tournament.MaxParticipants) return (false, "Tournament has reached maximum capacity.");
+
+            // Tournament is considered "opened/started" once at least one match has been played
+            if (tournament.Matches.Any(m => m.IsPlayed))
+            {
+                return (false, "Cannot add participants once the tournament has started (matches already played).");
+            }
+
+            if (tournament.Participants.Count >= tournament.MaxParticipants)
+            {
+                return (false, "Tournament has reached maximum capacity.");
+            }
 
             var cleanName = dto.DisplayName.Trim();
             if (tournament.Participants.Any(p => p.DisplayName.Equals(cleanName, StringComparison.OrdinalIgnoreCase)))
@@ -172,12 +181,9 @@ namespace BL_Tournament.Services
                 return (false, $"Participant '{cleanName}' is already registered in this tournament.");
             }
 
-            if (dto.UserId.HasValue)
+            if (dto.UserId.HasValue && tournament.Participants.Any(p => p.UserId == dto.UserId.Value))
             {
-                if (tournament.Participants.Any(p => p.UserId == dto.UserId.Value))
-                {
-                    return (false, "This user is already registered in this tournament.");
-                }
+                return (false, "This user is already registered in this tournament.");
             }
 
             var participant = new Participant
@@ -201,12 +207,27 @@ namespace BL_Tournament.Services
                 .FirstOrDefaultAsync(t => t.Id == tournamentId);
 
             if (tournament == null) return (false, "Tournament not found.");
-            if (tournament.Matches.Any()) return (false, "Cannot remove participants after matches have been generated.");
+            if (tournament.IsFinished) return (false, "Cannot remove participants from a finished tournament.");
+
+            if (tournament.Matches.Any(m => m.IsPlayed))
+            {
+                return (false, "Cannot remove participants once the tournament has started.");
+            }
 
             var participant = await context.Participants
                 .FirstOrDefaultAsync(p => p.Id == participantId && p.TournamentId == tournamentId);
 
             if (participant == null) return (false, "Participant not found.");
+
+            // Remove any unplayed matches involving this participant before deleting
+            var unplayedMatches = tournament.Matches
+                .Where(m => !m.IsPlayed && (m.HomeParticipantId == participantId || m.AwayParticipantId == participantId))
+                .ToList();
+
+            if (unplayedMatches.Any())
+            {
+                context.Matches.RemoveRange(unplayedMatches);
+            }
 
             context.Participants.Remove(participant);
             await context.SaveChangesAsync();
@@ -221,16 +242,19 @@ namespace BL_Tournament.Services
                 .FirstOrDefaultAsync(t => t.Id == tournamentId);
 
             if (tournament == null) return (false, "Tournament not found.");
-            if (tournament.Matches.Any()) return (false, "Schedule has already been generated for this tournament.");
-            if (tournament.Participants.Count < 2) return (false, "At least 2 participants are required to generate a schedule.");
+            if (tournament.IsFinished) return (false, "Cannot generate matches for a finished tournament.");
+            if (tournament.Participants.Count < 2) return (false, "At least 2 participants are required to generate matches.");
 
-            // Circle method (Round-Robin)
+            // Start from the next round number so multiple legs/series of matches can be generated
+            int startingRoundOffset = tournament.Matches.Any()
+                ? tournament.Matches.Max(m => m.RoundNumber)
+                : 0;
+
             var participantIds = tournament.Participants
                 .OrderBy(_ => Random.Shared.Next())
                 .Select(p => (int?)p.Id)
                 .ToList();
 
-            // Add a dummy "Bye" (null) if odd number of participants
             if (participantIds.Count % 2 != 0)
             {
                 participantIds.Add(null);
@@ -245,15 +269,13 @@ namespace BL_Tournament.Services
 
             for (int round = 0; round < numRounds; round++)
             {
-                int roundNumber = round + 1;
+                int roundNumber = startingRoundOffset + round + 1;
                 int teamIdx = round % rotatingList.Count;
 
-                // First pairing with fixed participantIds[0]
                 AddPairingIfValid(generatedMatches, tournament.Id, roundNumber,
                     round % 2 == 0 ? participantIds[0] : rotatingList[teamIdx],
                     round % 2 == 0 ? rotatingList[teamIdx] : participantIds[0]);
 
-                // Remaining pairings
                 for (int idx = 1; idx < halfSize; idx++)
                 {
                     int firstTeam = (round + idx) % rotatingList.Count;
